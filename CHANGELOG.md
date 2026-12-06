@@ -15,6 +15,9 @@
 
 ### Changed
 
+- Redesigned the GitHub README with a runnable example, a terminal recording,
+  and measured repository reduction results.
+
 - Consolidated the public documentation around an English product overview and
   user guide covering installation, configured failure oracles, Fast/Standard
   operation, reports, platform support, and troubleshooting.
