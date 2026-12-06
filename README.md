@@ -1,210 +1,129 @@
-# PyRepro
+<h1 align="center">PyRepro</h1>
 
-**Execution-verified failure reduction for Python projects.**
+<p align="center"><strong>Turn a failing Python repository into a smaller, verified reproducer.</strong></p>
 
-PyRepro turns a failing, trusted local Python project into a smaller reproducer
-while preserving a user-selected runtime behavior. It uses static analysis to
-find candidates, but an execution oracle is the only authority that can accept
-an edit.
+<p align="center">
+  <a href="https://github.com/bitxige/PyRepro/actions/workflows/ci.yml"><img alt="GitHub Actions CI" src="https://github.com/bitxige/PyRepro/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="pyproject.toml"><img alt="Python 3.10 or later" src="https://img.shields.io/badge/Python-3.10%2B-315b87"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-315b87"></a>
+</p>
 
-```text
-Trusted project + reproduction command
-                 │
-                 ▼
-      Stable three-run failure baseline
-                 │
-                 ▼
-   Execution-verified, reversible reduction
-                 │
-                 ▼
-       Smaller verified reproducer
-```
+<p align="center">
+  <img src="docs/assets/pyrepro-banner.webp" alt="Illustration of a large dependency graph reduced to a small graph while preserving the amber failure path" width="880">
+</p>
 
-> Static analysis guides reduction; execution validates it.
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#see-it-run">Demo</a> ·
+  <a href="#repository-results">Results</a> ·
+  <a href="docs/user-guide.md">User guide</a>
+</p>
 
-## Why PyRepro
+Sharing a bug in a large Python project often means manually removing code
+and rerunning the failing command. Give PyRepro the project directory and the
+command that triggers the failure. It tries removing files and code in a disposable copy,
+reruns your command, and keeps a change only if the target failure still
+occurs. The smaller project is ready to hand off with the same reproduction
+command.
 
-Reducing a real repository is more than deleting a single source file. PyRepro
-works from a project root and a trusted argv command, preserves a stable
-failure condition, reduces across repository and source-level boundaries, then
-publishes only an independently verified result.
-
-- **Repository-oriented:** works from a Python project directory, not just a
-  standalone source file.
-- **Execution-verified:** every accepted edit preserves the configured
-  failure condition at runtime.
-- **Flexible failure conditions:** preserve a Python exception, an exit code,
-  or a literal/regular-expression marker in output.
-- **Two execution policies:** use Fast Mode for bounded search or Standard
-  Mode for a fixed point of the current production reducer set.
-- **Safe publication:** source integrity checks, disposable workspaces,
-  staging verification, and atomic no-clobber output publication.
-- **Inspectable results:** JSONL probe telemetry plus JSON and HTML result
-  reports.
-
-PyRepro is not a sandbox. It repeatedly runs the command that you provide.
-Only use it with local code and commands that you trust.
+> **Static analysis guides reduction. Execution validates it.**
 
 ## Quick start
 
-Install a development checkout with the quality tools:
+**Requires Python 3.10 or newer.** For this example, use Linux, WSL, or Windows
+and a shell with the active Python environment on its path.
 
 ```bash
-python -m pip install -e ".[dev]"
+git clone https://github.com/bitxige/PyRepro.git
+cd PyRepro
+python -m pip install .
 ```
 
-Reduce a project that reproduces a Python exception:
+Run the bundled, dependency-free method-reduction example from the checkout.
+For PowerShell, put the command on one line and omit the trailing backslashes.
 
 ```bash
-pyrepro reduce ./my-project \
-  --expect "expected failure message" \
-  --output ./reduced-project \
-  -- python -m pytest tests/test_feature.py::test_failure
+python -m pyrepro reduce benchmarks/synthetic/case_method/input \
+  --mode fast --max-oracle-executions 32 \
+  --pytest-node benchmarks/regression_test.py::test_method_failure \
+  --output ./reduced-example --html-report ./reduction.html \
+  -- python benchmarks/adapter.py
 ```
 
-PyRepro first establishes the same baseline three times. It then performs all
-candidate executions in disposable copies and leaves the source directory
-unchanged. The target output directory must be new and outside the source
-tree.
+The fixture shrinks from **45 to 36 Python lines**, with the same failure in
+**all three final checks**. Open `reduction.html` to see the result. To run it
+again, choose a new output directory. For your own project, put the command
+that already reproduces your issue after `--`, and choose an output directory
+outside that project. The [user guide](docs/user-guide.md) covers target
+environments and the available failure conditions.
 
-See the [User Guide](docs/user-guide.md) for complete commands, failure-oracle
-configuration, reports, platforms, and troubleshooting.
+## See it run
 
-## Failure oracles
+<p align="center">
+  <img src="docs/assets/pyrepro-quick-start.gif" alt="Recorded terminal run of the PyRepro quick start, showing a successful 3 out of 3 final verification" width="880">
+</p>
 
-The default `exception` oracle preserves the established exception type,
-normalized message, and repository-relative traceback frame. `--expect` is an
-optional anchor for that baseline.
+The terminal recording uses the included
+[method-reduction fixture](benchmarks/synthetic/case_method/README.md).
+The application command intentionally raises a `ValueError`; PyRepro keeps
+that failure while removing unrelated methods.
 
-```bash
-# Preserve a specific application exit status.
-pyrepro reduce ./my-project \
-  --oracle exit-code --expected-exit-code 42 \
-  --output ./reduced-project \
-  -- python reproduce.py
+## How it works
 
-# Preserve a diagnostic in stderr.
-pyrepro reduce ./my-project \
-  --oracle output --output-stream stderr \
-  --output-match literal --output-pattern "VALIDATION_FAILED" \
-  --output ./reduced-project \
-  -- python reproduce.py
+1. **Establish the failure.** Run the supplied command three times to check that
+   the starting behavior is stable. Match an exception (the default), a
+   specific exit code, or a literal or regex marker in command output.
+2. **Try smaller candidates.** Search across imports, files and file groups, and
+   supported definitions, methods, statements and data entries. Each candidate
+   is run in a disposable copy. An edit only survives when the configured
+   failure consistency validator confirms a match.
+3. **Verify and publish.** Target-aware runs check the result three more times
+   in a staging directory before publishing it without overwriting an existing
+   destination. They also verify that the source tree has not changed.
 
-# Preserve a variable diagnostic with a regular expression.
-pyrepro reduce ./my-project \
-  --oracle output --output-stream both \
-  --output-match regex --output-pattern 'ERROR\\[PAYLOAD-\\d+\\]' \
-  --output ./reduced-project \
-  -- python reproduce.py
-```
-
-Each oracle returns `match`, `no_match`, or `inconclusive`. Only `match` can
-retain an edit. A timeout, or a missing marker in truncated selected output, is
-inconclusive and therefore cannot accept a candidate.
-
-## Fast and Standard modes
-
-| Mode | Use it when | Search policy |
+| Mode | Pick it when | How it stops |
 | --- | --- | --- |
-| **Fast** | You need a bounded, verified result promptly. | Explicit global Oracle/time budget and per-stage limits. |
-| **Standard** | You want deeper reduction under the current reducers. | No default search limit; repeat sweeps until no stage accepts an edit. |
+| **Fast** | You want a verified result within a set budget. | Requires a target pytest node and an execution limit. It reserves three executions for final verification. |
+| **Standard with a target node** | You can spend more time searching for a smaller result. | By default it repeats the same reducer pipeline until a full pass accepts no edits. |
 
-Both target-aware modes use the same production pipeline: import pruning,
-coarse and file reduction, symbols, direct methods, complete `if` statements,
-container/list entries, `__main__` guards, and constrained nested palette
-entries. They share candidate rediscovery, rollback, reporting, final staging
-verification, and publication behavior.
+The CLI calls the failure consistency validator an `oracle`. See the
+[configuration examples](docs/user-guide.md)
+for exact exception matching, exit codes, and output markers. The report
+options support HTML for review, JSON for automation, and JSONL for per-probe
+records. The [report schema](docs/report-schema.md) describes their fields.
 
-### Fast Mode
+> [!IMPORTANT]
+> Use PyRepro with trusted local projects and commands. It executes the command
+> you supply in a disposable copy, which does not sandbox that command.
+> Prepare the target project's environment and dependencies before running.
 
-Fast Mode requires a target pytest node and an explicit global Oracle budget.
-The final three executions are reserved for staging verification.
+## Repository results
 
-```bash
-pyrepro reduce ./my-project \
-  --mode fast \
-  --pytest-node tests/test_feature.py::test_failure \
-  --max-oracle-executions 630 \
-  --timeout-seconds 15 \
-  --progress on \
-  --json-report ./fast-report.json \
-  --html-report ./fast-report.html \
-  --output ./reduced-fast \
-  -- python -m pytest tests/test_feature.py::test_failure
-```
+Two archived repository-scale trials used controlled failures in upstream
+Python projects. Fast and Standard each started from the same input for the
+given project. Every result below passed all three final checks.
 
-Fast Mode's default production stage limits are import pruning `16`, coarse
-reduction `16`, complete symbols `60`, direct methods `265`, complete `if`
-statements `60`, container entries `60`, list entries `60`, `__main__` guards
-`8`, and nested palette entries `12`. Set an individual `--max-*-probes` value
-to `0` to disable that stage.
+| Project | Original Python lines | Fast | Standard | Standard reduction |
+| --- | ---: | ---: | ---: | ---: |
+| Rich | 38,480 | 8,092 | 4,659 | **87.89%** |
+| Tactics2D | 66,892 | 5,355 | 3,539 | **94.71%** |
 
-### Standard Mode
-
-With `--pytest-node`, Standard Mode runs the same pipeline with unbounded
-stage limits by default. It restarts from the first stage after any accepted
-edit and stops only after a full sweep has no accepted edit. That fixed point
-is relative to the current production reducers; it is not a global-minimum
-claim.
-
-```bash
-pyrepro reduce ./my-project \
-  --mode standard \
-  --pytest-node tests/test_feature.py::test_failure \
-  --timeout-seconds 15 \
-  --progress on \
-  --json-report ./standard-report.json \
-  --html-report ./standard-report.html \
-  --output ./reduced-standard \
-  -- python -m pytest tests/test_feature.py::test_failure
-```
-
-For a controlled Fast/Standard comparison, pass identical stage-enablement
-settings and add `--standard-stage-policy fast-config` to Standard Mode.
-
-## Reports and progress
-
-Use `--probe-records PATH` for one JSONL record per candidate probe. Use
-`--json-report PATH` and `--html-report PATH` for a completed-run summary.
-Reports include size reduction, Oracle accounting, stage and sweep metrics,
-source integrity, final verification, publication state, and the configured
-oracle. The HTML report is rendered from the same structured data as the JSON
-report.
-
-On an interactive terminal, `pyrepro reduce` displays live progress. Fast Mode
-shows commands started against its budget. Standard Mode shows a pulse and the
-actual started-command count because there is intentionally no invented total.
-Use `--progress on` or `--progress off` to override automatic display.
+These are measured results for those inputs and configurations. Standard
+finishes relative to the enabled reducers, so its output has no guarantee of
+global minimality. See the [repository evaluation](docs/evaluation/competitor-repository-applicability.md#project-level-pyrepro-evidence)
+and the [Tactics2D input and fault setup](benchmarks/tactics2d_intersection/README.md).
 
 ## Platform support
 
-Target-aware Fast and Standard runs publish verified outputs atomically without
-overwriting an existing destination on **Linux**, **WSL**, and **Windows**.
-Linux and WSL use `renameat2(RENAME_NOREPLACE)`; Windows uses its native
-no-replace directory rename behavior. macOS currently rejects these
-target-aware publication modes before any reproduction command is run.
+Target-aware Fast and Standard publish atomically without overwriting the
+destination on Linux, WSL, and Windows. These modes require a supported
+publication backend. On macOS, the CLI rejects them before starting a
+reproduction command. See the [platform and workflow details](docs/user-guide.md#8-platform-support).
 
-## Documentation
+## Documentation and contributing
 
-- [User Guide](docs/user-guide.md) — installation, commands, modes, oracles,
-  reports, platforms, and troubleshooting.
-- [Project Overview](docs/project-overview.md) — product scope and delivery
-  milestones.
-- [Architecture](docs/architecture.md) — module responsibilities and trust
-  boundaries.
-- [Report Schema](docs/report-schema.md) — JSON report fields and accounting.
-- [Requirements](docs/requirements/) — accepted stage contracts.
-- [Evaluation](docs/evaluation/) — benchmark protocol, validation evidence,
-  and competitor applicability analysis.
+- [Architecture](docs/architecture.md) for the reducers, execution and publication.
+- [Requirements](docs/requirements/) and [evaluation](docs/evaluation/) for accepted behaviors and benchmark evidence.
+- [Contributing](CONTRIBUTING.md) and [changelog](CHANGELOG.md) for development setup and project changes.
 
-## Development
-
-```bash
-ruff check .
-ruff format --check .
-pytest
-```
-
-Contributions should preserve the execution boundary: use `subprocess` with
-`shell=False`, execute only in disposable workspaces, preserve the source tree,
-and accept edits only through the configured runtime oracle.
+PyRepro is available under the [MIT license](LICENSE).
