@@ -15,8 +15,8 @@
 
 ### Changed
 
-- Redesigned the GitHub README with a runnable example, a terminal recording,
-  and measured repository reduction results.
+- Redesigned the GitHub README with an editable SVG product visual, a runnable
+  example, a terminal recording, and measured repository reduction results.
 
 - Consolidated the public documentation around an English product overview and
   user guide covering installation, configured failure oracles, Fast/Standard

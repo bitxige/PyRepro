@@ -1,6 +1,6 @@
-<h1 align="center">PyRepro</h1>
-
-<p align="center"><strong>Turn a failing Python repository into a smaller, verified reproducer.</strong></p>
+<p align="center">
+  <img src="docs/assets/pyrepro-hero.svg" alt="PyRepro: shrink the project, keep the failure. A large Python project becomes a smaller verified reproducer." width="1000">
+</p>
 
 <p align="center">
   <a href="https://github.com/bitxige/PyRepro/actions/workflows/ci.yml"><img alt="GitHub Actions CI" src="https://github.com/bitxige/PyRepro/actions/workflows/ci.yml/badge.svg?branch=main"></a>
@@ -9,21 +9,20 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/pyrepro-banner.webp" alt="Illustration of a large dependency graph reduced to a small graph while preserving the amber failure path" width="880">
+  <strong>One trusted project. One reproduction command. A smaller verified result.</strong>
 </p>
 
 <p align="center">
-  <a href="#quick-start">Quick start</a> ·
-  <a href="#see-it-run">Demo</a> ·
-  <a href="#repository-results">Results</a> ·
+  <a href="#quick-start">Get started</a> ·
+  <a href="#see-it-run">Watch the run</a> ·
+  <a href="#repository-results">Measured results</a> ·
   <a href="docs/user-guide.md">User guide</a>
 </p>
 
-Sharing a bug in a large Python project often means manually removing code
-and rerunning the failing command. Give PyRepro the project directory and the
-command that triggers the failure. It tries removing files and code in a disposable copy,
-reruns your command, and keeps a change only if the target failure still
-occurs. The smaller project is ready to hand off with the same reproduction
+Sharing a bug in a large Python project often means repeatedly deleting code
+and rerunning the same failing command. PyRepro does those trials in disposable
+copies. It keeps an edit only when the configured runtime check recognizes the
+target failure, then publishes a smaller project you can rerun with the same
 command.
 
 > **Static analysis guides reduction. Execution validates it.**
@@ -60,7 +59,7 @@ environments and the available failure conditions.
 ## See it run
 
 <p align="center">
-  <img src="docs/assets/pyrepro-quick-start.gif" alt="Recorded terminal run of the PyRepro quick start, showing a successful 3 out of 3 final verification" width="880">
+  <img src="docs/assets/pyrepro-quick-start.gif" alt="Recorded PyRepro CLI run: the bundled example shrinks from 45 to 36 Python lines and passes three final checks" width="880">
 </p>
 
 The terminal recording uses the included
@@ -92,6 +91,19 @@ for exact exception matching, exit codes, and output markers. The report
 options support HTML for review, JSON for automation, and JSONL for per-probe
 records. The [report schema](docs/report-schema.md) describes their fields.
 
+<details>
+<summary><strong>What does “verified” mean here?</strong></summary>
+
+For the default exception check, PyRepro compares the exception type,
+normalized message, and a project-relative traceback frame. It establishes a
+three-run baseline and accepts only matching candidate runs. Target-aware
+publishing performs three final checks on the staged output. This verifies
+failure preservation under the selected check; it does not prove that the
+output is globally minimal or that it will pass the original test after a
+future fix.
+
+</details>
+
 > [!IMPORTANT]
 > Use PyRepro with trusted local projects and commands. It executes the command
 > you supply in a disposable copy, which does not sandbox that command.
@@ -99,9 +111,9 @@ records. The [report schema](docs/report-schema.md) describes their fields.
 
 ## Repository results
 
-Two archived repository-scale trials used controlled failures in upstream
-Python projects. Fast and Standard each started from the same input for the
-given project. Every result below passed all three final checks.
+Rich and Tactics2D used controlled failures in upstream Python projects. Fast
+and Standard each started from the same input within a project. Every result
+below passed all three final checks.
 
 | Project | Original Python lines | Fast | Standard | Standard reduction |
 | --- | ---: | ---: | ---: | ---: |
@@ -110,7 +122,9 @@ given project. Every result below passed all three final checks.
 
 These are measured results for those inputs and configurations. Standard
 finishes relative to the enabled reducers, so its output has no guarantee of
-global minimality. See the [repository evaluation](docs/evaluation/competitor-repository-applicability.md#project-level-pyrepro-evidence)
+global minimality. A failure-preserving output is a debugging artifact; it does
+not replace the original regression test after a fix. See the
+[repository evaluation](docs/evaluation/competitor-repository-applicability.md#project-level-pyrepro-evidence)
 and the [Tactics2D input and fault setup](benchmarks/tactics2d_intersection/README.md).
 
 ## Platform support
